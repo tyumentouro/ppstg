@@ -13,7 +13,7 @@ from aiogram.types import (
     KeyboardButton,
 )
 
-TOKEN = "TOKEN"
+TOKEN = "9237692150:AAEj6eMA5G4ZBx4W3nZVLu0-F8UZaUqZNEk"
 API_URL = "https://tyumen-lab.ru/papi.php"
 ABOUT_URL = "https://xn----7sbb4bbmfhfl3n.xn--p1ai"
 
