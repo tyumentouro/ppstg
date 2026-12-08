@@ -15,7 +15,7 @@ from aiogram.types import (
 
 TOKEN = "9237692150:AAEj6eMA5G4ZBx4W3nZVLu0-F8UZaUqZNEk"
 # Проверьте расширение файла на сервере: api.php или api.pjp
-API_URL = "https://tyumen-lab.ru/api.php"
+API_URL = "https://polyana.tyumen-lab.ru/api.php"
 # Telegram не принимает кириллические домены — используем punycode
 ABOUT_URL = "https://xn----7sbb4bbmfhfl3n.xn--p1ai"
 
