@@ -1,5 +1,3 @@
-import os
-import re
 import asyncio
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
@@ -11,13 +9,9 @@ from aiogram.types import (
     PreCheckoutQuery,
     LabeledPrice,
 )
-from dotenv import load_dotenv
 
-load_dotenv()
-bot_token = os.getenv('BOT_TOKEN') 
-
-TOKEN = Bot(bot_token)
-PROVIDER_TOKEN = "ТОКЕН_ПРОВЙДЕРА_ОПЛАТЫ"
+TOKEN = "9237692150:AAEj6eMA5G4ZBx4W3nZVLu0-F8UZaUqZNEk"
+PROVIDER_TOKEN = "ТОКЕН_ПРОВЙДЕРА_ОПЛАТЫ"  # если используете Bot Payments API
 
 PRODUCTS = {
     "1": {"title": "Гайд по Python", "price_rub": 500},
@@ -86,3 +80,4 @@ async def main() -> None:
 
 if __name__ == "__main__":
     asyncio.run(main())
+    
