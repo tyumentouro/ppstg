@@ -1,3 +1,5 @@
+import os
+import re
 import asyncio
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
@@ -9,6 +11,7 @@ from aiogram.types import (
     PreCheckoutQuery,
     LabeledPrice,
 )
+from dotenv import load_dotenv
 
 TOKEN = "BOT_TOKEN"
 PROVIDER_TOKEN = "ТОКЕН_ПРОВЙДЕРА_ОПЛАТЫ"
