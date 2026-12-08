@@ -13,7 +13,10 @@ from aiogram.types import (
 )
 from dotenv import load_dotenv
 
-TOKEN = "BOT_TOKEN"
+load_dotenv()
+bot_token = os.getenv('BOT_TOKEN') 
+
+TOKEN = Bot(bot_token)
 PROVIDER_TOKEN = "ТОКЕН_ПРОВЙДЕРА_ОПЛАТЫ"
 
 PRODUCTS = {
