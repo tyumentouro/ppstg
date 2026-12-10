@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from aiogram import Bot, Dispatcher, Router
+from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
@@ -9,8 +9,10 @@ from config import BOT_TOKEN
 from db import db
 from handlers import common, catalog, cart, profile, payments, admin
 
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 
 async def main():
@@ -19,10 +21,17 @@ async def main():
 
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
-    dp.include_routers(common.router, catalog.router, cart.router,
-                       profile.router, payments.router, admin.router)
+    dp.include_routers(
+        common.router,
+        catalog.router,
+        cart.router,
+        profile.router,
+        payments.router,
+        admin.router,
+    )
 
     try:
+        await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot)
     finally:
         await db.close()
