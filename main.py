@@ -1,42 +1,194 @@
 import asyncio
 import logging
+import os
 
-from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
-
-from config import BOT_TOKEN
-from db import db
-from handlers import common, catalog, cart, profile, payments, admin
-from api import call
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import Command, CommandStart
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
 )
 
+from api import call
 
-async def main():
-    await db.connect()
-    await db.init_schema()
+# ======== Настройки ========
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
-    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-    dp = Dispatcher()
-    dp.include_routers(
-        common.router,
-        catalog.router,
-        cart.router,
-        profile.router,
-        payments.router,
-        admin.router,
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("bot")
+
+dp = Dispatcher()
+
+# ======== Вспомогательные функции ========
+
+def main_menu_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🛍 Каталог", callback_data="catalog")],
+        [InlineKeyboardButton(text="📦 Мои заказы", callback_data="my_orders")],
+    ])
+
+
+def products_keyboard(products: list) -> InlineKeyboardMarkup:
+    """Клавиатура со списком товаров: 'Название — цена'."""
+    rows = []
+    for p in products:
+        title = p.get("name", "Товар")
+        price = p.get("price", "")
+        rows.append([InlineKeyboardButton(
+            text=f"{title} — {price} ₽",
+            callback_data=f"buy:{p['id']}",
+        )])
+    rows.append([InlineKeyboardButton(text="◀️ В меню", callback_data="menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def order_confirmed_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🛍 Ещё что-нибудь", callback_data="catalog")],
+        [InlineKeyboardButton(text="◀️ В меню", callback_data="menu")],
+    ])
+
+# ======== Хендлеры ========
+
+@dp.message(CommandStart())
+async def cmd_start(message: Message) -> None:
+    """Регистрируем пользователя в базе и показываем меню."""
+    try:
+        await call("upsert_user", {
+            "telegram_id": message.from_user.id,
+            "username": message.from_user.username or "",
+            "first_name": message.from_user.first_name or "",
+        })
+    except RuntimeError as e:
+        logger.error("Не удалось сохранить пользователя: %s", e)
+
+    await message.answer(
+        f"Привет, {message.from_user.first_name or 'друг'}! 👋\n\n"
+        "Это магазин «Поляна». Что будем делать?",
+        reply_markup=main_menu_keyboard(),
     )
 
-    try:
-        await bot.delete_webhook(drop_pending_updates=True)
-        await dp.start_polling(bot)
-    finally:
-        await db.close()
 
+@dp.message(Command("menu"))
+async def cmd_menu(message: Message) -> None:
+    await message.answer("Главное меню:", reply_markup=main_menu_keyboard())
+
+
+@dp.message(Command("orders"))
+async def cmd_orders(message: Message) -> None:
+    await show_orders(message)
+
+
+@dp.callback_query(F.data == "menu")
+async def cb_menu(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("Главное меню:", reply_markup=main_menu_keyboard())
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "catalog")
+async def cb_catalog(callback: CallbackQuery) -> None:
+    """Показываем каталог из базы через API."""
+    try:
+        products = await call("get_products")
+    except RuntimeError as e:
+        logger.error("Ошибка получения каталога: %s", e)
+        await callback.answer("Не удалось загрузить каталог, попробуйте позже", show_alert=True)
+        return
+
+    if not products:
+        await callback.message.edit_text("Каталог пока пуст 😔", reply_markup=main_menu_keyboard())
+        await callback.answer()
+        return
+
+    await callback.message.edit_text(
+        "Выберите товар:",
+        reply_markup=products_keyboard(products),
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("buy:"))
+async def cb_buy(callback: CallbackQuery) -> None:
+    """Создаём заказ на товар."""
+    try:
+        product_id = int(callback.data.split(":", 1)[1])
+        result = await call("create_order", {
+            "telegram_id": callback.from_user.id,
+            "product_id": product_id,
+            "quantity": 1,
+        })
+    except (ValueError, RuntimeError) as e:
+        logger.error("Ошибка создания заказа: %s", e)
+        await callback.answer("Не удалось оформить заказ, попробуйте позже", show_alert=True)
+        return
+
+    order_id = (result or {}).get("order_id", "—")
+    await callback.message.edit_text(
+        f"✅ Заказ №{order_id} принят!\n"
+        "Мы свяжемся с вами для уточнения деталей.",
+        reply_markup=order_confirmed_keyboard(),
+    )
+    await callback.answer()
+
+
+async def show_orders(message: Message) -> None:
+    """Выводим список заказов пользователя."""
+    try:
+        orders = await call("get_orders", {"telegram_id": message.from_user.id})
+    except RuntimeError as e:
+        logger.error("Ошибка получения заказов: %s", e)
+        await message.answer("Не удалось загрузить заказы, попробуйте позже")
+        return
+
+    if not orders:
+        await message.answer("У вас пока нет заказов. Загляните в каталог! 🛍",
+                             reply_markup=main_menu_keyboard())
+        return
+
+    lines = ["📦 Ваши заказы:", ""]
+    for o in orders:
+        lines.append(f"• №{o.get('id', '—')} — товар {o.get('product_id', '—')}, "
+                     f"кол-во {o.get('quantity', 1)}, статус: {o.get('status', 'new')}")
+    lines.append("")
+    lines.append("Главное меню:")
+    await message.answer("\n".join(lines), reply_markup=main_menu_keyboard())
+
+
+@dp.callback_query(F.data == "my_orders")
+async def cb_my_orders(callback: CallbackQuery) -> None:
+    try:
+        orders = await call("get_orders", {"telegram_id": callback.from_user.id})
+    except RuntimeError as e:
+        logger.error("Ошибка получения заказов: %s", e)
+        await callback.answer("Не удалось загрузить заказы", show_alert=True)
+        return
+
+    if not orders:
+        await callback.message.edit_text(
+            "У вас пока нет заказов.",
+            reply_markup=main_menu_keyboard(),
+        )
+        await callback.answer()
+        return
+
+    lines = ["📦 Ваши заказы:", ""]
+    for o in orders:
+        lines.append(f"• №{o.get('id', '—')} — товар {o.get('product_id', '—')}, "
+                     f"кол-во {o.get('quantity', 1)}, статус: {o.get('status', 'new')}")
+    lines.append("")
+    await callback.message.edit_text("\n".join(lines), reply_markup=main_menu_keyboard())
+    await callback.answer()
+
+# ======== Точка входа ========
+
+async def main() -> None:
+    if not BOT_TOKEN:
+        raise RuntimeError("Не задана переменная BOT_TOKEN")
+    bot = Bot(token=BOT_TOKEN)
+    logger.info("Бот запускается…")
+    await dp.start_polling(bot)
 
 if __name__ == "__main__":
     asyncio.run(main())
