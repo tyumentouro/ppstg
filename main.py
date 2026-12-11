@@ -13,6 +13,7 @@ from aiogram.types import (
 
 from api import call
 
+
 # ======== Настройки ========
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
