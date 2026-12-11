@@ -3,14 +3,14 @@ import logging
 import os
 
 from aiogram import Bot, Dispatcher, F
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
-    ReplyKeyboardMarkup, 
-    KeyboardButton
+    ReplyKeyboardMarkup,
+    KeyboardButton,
 )
 
 from api import call
@@ -26,15 +26,13 @@ MAIN_MENU = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text="📦 Каталог"), KeyboardButton(text="🛒 Корзина")],
         [KeyboardButton(text="📋 Заказы"), KeyboardButton(text="👤 Профиль")],
-        [KeyboardButton(text="🌐 Сайт", url="https://xn----7sbb4bbmfhfl3n.xn--p1ai")],
+        [KeyboardButton(text="🌐 Сайт")],  # URL-кнопок в reply-клавиатуре не бывает
     ],
     resize_keyboard=True,
 )
 
 
-
 def products_keyboard(products: list) -> InlineKeyboardMarkup:
-    """Клавиатура со списком товаров: 'Название — цена'."""
     rows = []
     for p in products:
         title = p.get("name", "Товар")
@@ -53,23 +51,23 @@ def order_confirmed_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="◀️ В меню", callback_data="menu")],
     ])
 
+
 # ======== Хендлеры ========
 
-@router.message(Command("start"))
-async def cmd_start(message: types.Message):
+@dp.message(Command("start"))
+async def cmd_start(message: Message):
     text = "🌿 ПолянаПарк — магазин.\n\nВыберите раздел:"
     await message.answer(text, reply_markup=MAIN_MENU)
     await call("upsert_user", {
         "telegram_id": message.from_user.id,
         "username": message.from_user.username or "",
-        "first_name": message.from_user.first_name or ""
+        "first_name": message.from_user.first_name or "",
     })
-
 
 
 @dp.message(Command("menu"))
 async def cmd_menu(message: Message) -> None:
-    await message.answer("Главное меню:", reply_markup=main_menu_keyboard())
+    await message.answer("Главное меню:", reply_markup=MAIN_MENU)
 
 
 @dp.message(Command("orders"))
@@ -79,13 +77,12 @@ async def cmd_orders(message: Message) -> None:
 
 @dp.callback_query(F.data == "menu")
 async def cb_menu(callback: CallbackQuery) -> None:
-    await callback.message.edit_text("Главное меню:", reply_markup=main_menu_keyboard())
+    await callback.message.edit_text("Главное меню:", reply_markup=MAIN_MENU)
     await callback.answer()
 
 
 @dp.callback_query(F.data == "catalog")
 async def cb_catalog(callback: CallbackQuery) -> None:
-    """Показываем каталог из базы через API."""
     try:
         products = await call("get_products")
     except RuntimeError as e:
@@ -94,20 +91,16 @@ async def cb_catalog(callback: CallbackQuery) -> None:
         return
 
     if not products:
-        await callback.message.edit_text("Каталог пока пуст 😔", reply_markup=main_menu_keyboard())
+        await callback.message.edit_text("Каталог пока пуст 😔", reply_markup=MAIN_MENU)
         await callback.answer()
         return
 
-    await callback.message.edit_text(
-        "Выберите товар:",
-        reply_markup=products_keyboard(products),
-    )
+    await callback.message.edit_text("Выберите товар:", reply_markup=products_keyboard(products))
     await callback.answer()
 
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def cb_buy(callback: CallbackQuery) -> None:
-    """Создаём заказ на товар."""
     try:
         product_id = int(callback.data.split(":", 1)[1])
         result = await call("create_order", {
@@ -130,7 +123,6 @@ async def cb_buy(callback: CallbackQuery) -> None:
 
 
 async def show_orders(message: Message) -> None:
-    """Выводим список заказов пользователя."""
     try:
         orders = await call("get_orders", {"telegram_id": message.from_user.id})
     except RuntimeError as e:
@@ -140,7 +132,7 @@ async def show_orders(message: Message) -> None:
 
     if not orders:
         await message.answer("У вас пока нет заказов. Загляните в каталог! 🛍",
-                             reply_markup=main_menu_keyboard())
+                             reply_markup=MAIN_MENU)
         return
 
     lines = ["📦 Ваши заказы:", ""]
@@ -149,7 +141,7 @@ async def show_orders(message: Message) -> None:
                      f"кол-во {o.get('quantity', 1)}, статус: {o.get('status', 'new')}")
     lines.append("")
     lines.append("Главное меню:")
-    await message.answer("\n".join(lines), reply_markup=main_menu_keyboard())
+    await message.answer("\n".join(lines), reply_markup=MAIN_MENU)
 
 
 @dp.callback_query(F.data == "my_orders")
@@ -162,10 +154,7 @@ async def cb_my_orders(callback: CallbackQuery) -> None:
         return
 
     if not orders:
-        await callback.message.edit_text(
-            "У вас пока нет заказов.",
-            reply_markup=main_menu_keyboard(),
-        )
+        await callback.message.edit_text("У вас пока нет заказов.", reply_markup=MAIN_MENU)
         await callback.answer()
         return
 
@@ -174,8 +163,9 @@ async def cb_my_orders(callback: CallbackQuery) -> None:
         lines.append(f"• №{o.get('id', '—')} — товар {o.get('product_id', '—')}, "
                      f"кол-во {o.get('quantity', 1)}, статус: {o.get('status', 'new')}")
     lines.append("")
-    await callback.message.edit_text("\n".join(lines), reply_markup=main_menu_keyboard())
+    await callback.message.edit_text("\n".join(lines), reply_markup=MAIN_MENU)
     await callback.answer()
+
 
 # ======== Точка входа ========
 
@@ -185,6 +175,7 @@ async def main() -> None:
     bot = Bot(token=BOT_TOKEN)
     logger.info("Бот запускается…")
     await dp.start_polling(bot)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
