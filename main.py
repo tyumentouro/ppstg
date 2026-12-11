@@ -9,12 +9,12 @@ from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
+    ReplyKeyboardMarkup, 
+    KeyboardButton
 )
 
 from api import call
 
-
-# ======== Настройки ========
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -22,13 +22,15 @@ logger = logging.getLogger("bot")
 
 dp = Dispatcher()
 
-# ======== Вспомогательные функции ========
+MAIN_MENU = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="📦 Каталог"), KeyboardButton(text="🛒 Корзина")],
+        [KeyboardButton(text="📋 Заказы"), KeyboardButton(text="👤 Профиль")],
+        [KeyboardButton(text="🌐 Сайт", url="https://xn----7sbb4bbmfhfl3n.xn--p1ai")],
+    ],
+    resize_keyboard=True,
+)
 
-def main_menu_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🛍 Каталог", callback_data="catalog")],
-        [InlineKeyboardButton(text="📦 Мои заказы", callback_data="my_orders")],
-    ])
 
 
 def products_keyboard(products: list) -> InlineKeyboardMarkup:
@@ -53,23 +55,16 @@ def order_confirmed_keyboard() -> InlineKeyboardMarkup:
 
 # ======== Хендлеры ========
 
-@dp.message(CommandStart())
-async def cmd_start(message: Message) -> None:
-    """Регистрируем пользователя в базе и показываем меню."""
-    try:
-        await call("upsert_user", {
-            "telegram_id": message.from_user.id,
-            "username": message.from_user.username or "",
-            "first_name": message.from_user.first_name or "",
-        })
-    except RuntimeError as e:
-        logger.error("Не удалось сохранить пользователя: %s", e)
+@router.message(Command("start"))
+async def cmd_start(message: types.Message):
+    text = "🌿 ПолянаПарк — магазин.\n\nВыберите раздел:"
+    await message.answer(text, reply_markup=MAIN_MENU)
+    await call("upsert_user", {
+        "telegram_id": message.from_user.id,
+        "username": message.from_user.username or "",
+        "first_name": message.from_user.first_name or ""
+    })
 
-    await message.answer(
-        f"Привет, {message.from_user.first_name or 'друг'}! 👋\n\n"
-        "Это магазин «Поляна». Что будем делать?",
-        reply_markup=main_menu_keyboard(),
-    )
 
 
 @dp.message(Command("menu"))
