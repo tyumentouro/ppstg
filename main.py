@@ -8,6 +8,7 @@ from aiogram.enums import ParseMode
 from config import BOT_TOKEN
 from db import db
 from handlers import common, catalog, cart, profile, payments, admin
+from api import call
 
 logging.basicConfig(
     level=logging.INFO,
